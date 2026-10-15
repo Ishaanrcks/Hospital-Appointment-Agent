@@ -1,0 +1,11 @@
+{
+  "name": "City Hospital Voice Assistant",
+  "short_name": "City Hospital",
+  "description": "Voice assistant for City Hospital.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0e1620",
+  "theme_color": "#0b7285",
+  "icons": []
+}

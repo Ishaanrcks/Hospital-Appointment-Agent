@@ -1,0 +1,32 @@
+# hospital database (synthetic data, rebuilt from schema.sql + seed file)
+hospital.db
+hospital.db-wal
+hospital.db-shm
+hospital.db.*
+*.sqlite
+*.sqlite3
+
+# secrets
+.env
+
+# python
+__pycache__/
+*.pyc
+*.pyo
+
+# voice-pipeline debug artefacts
+debug_*.wav
+
+# OS / IDE
+.DS_Store
+.idea/
+
+# private keys / credentials — NEVER commit (a real RSA key was committed once; rotate it)
+*.pem
+*.key
+key/
+.env.*
+!.env.example
+
+# generated evidence artefacts (re-create with evidence/render_pronunciation.py)
+evidence/out/

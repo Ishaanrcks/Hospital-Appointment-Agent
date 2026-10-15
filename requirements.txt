@@ -1,0 +1,12 @@
+python-dotenv
+sounddevice
+numpy
+torch
+requests
+openai
+deepgram-sdk
+google-search-results
+resemblyzer
+langgraph==1.2.11
+langchain-core==1.6.2
+langchain-openai==1.6.2

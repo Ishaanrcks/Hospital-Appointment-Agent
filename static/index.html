@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#0b7285" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>City Hospital</title>
+  <style>
+    :root {
+      --bg: #f5f7fa; --fg: #15202b; --muted: #5a6b7b; --card: #ffffff;
+      --accent: #0b7285; --accent-fg: #ffffff; --danger: #c92a2a;
+      --border: #d7dee5; --toggle-off: #e4ebf1;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e1620; --fg: #e8eef4; --muted: #94a6b6; --card: #16202c;
+        --accent: #22a5bd; --accent-fg: #04121a; --danger: #ff6b6b;
+        --border: #263340; --toggle-off: #1e2b38;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: var(--bg); color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px 16px; gap: 28px;
+    }
+    header { text-align: center; }
+    header h1 { font-size: 1.35rem; margin: 0 0 4px; }
+    header p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    .status {
+      font-size: 1.05rem; color: var(--muted); min-height: 1.5em;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--muted); }
+    .dot.listening { background: #2f9e44; }
+    .dot.thinking  { background: #f08c00; animation: pulse 1s infinite; }
+    .dot.speaking  { background: var(--accent); animation: pulse 0.7s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .call-btn {
+      width: 160px; height: 160px; border-radius: 50%; border: none; cursor: pointer;
+      background: var(--accent); color: var(--accent-fg); font-size: 1.15rem; font-weight: 600;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.18); transition: transform .08s ease, background .2s ease;
+    }
+    .call-btn:active { transform: scale(0.96); }
+    .call-btn.in-call { background: var(--danger); }
+    .toggles { display: flex; gap: 14px; }
+    .toggle {
+      border: 1px solid var(--border); background: var(--toggle-off); color: var(--fg);
+      border-radius: 999px; padding: 12px 18px; font-size: 0.95rem; cursor: pointer;
+      min-width: 118px; display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .toggle[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+    .toggle:disabled { opacity: 0.45; cursor: not-allowed; }
+    footer { color: var(--muted); font-size: 0.78rem; text-align: center; max-width: 320px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>City Hospital</h1>
+    <p>Voice assistant</p>
+  </header>
+
+  <div class="status" id="status">
+    <span class="dot" id="statusDot"></span>
+    <span id="statusText">Tap call to begin</span>
+  </div>
+
+  <button class="call-btn" id="callBtn">Call</button>
+
+  <div class="toggles">
+    <button class="toggle" id="muteBtn" aria-pressed="false" disabled>🎙️ Mic on</button>
+    <button class="toggle" id="speakerBtn" aria-pressed="true" disabled>🔊 Speaker on</button>
+  </div>
+
+  <footer>
+    Microphone needs a secure context. On this computer <code>http://localhost</code> is fine;
+    from a phone use HTTPS (see the server README).
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# One hard hospital string per line. Lines starting with # are ignored.
+Your MRN is 004829. Dr. Mehta prescribed 25mg metoprolol. Balance $150, appointment Nov 6 at 2:30 PM.
+Your appointment is on 03/03 at 9:00 AM with Dr. Patel.
+Take lisinopril 10mg and amlodipine 5mg every morning.
+Please take 500 mg of paracetamol and 250 mg of amoxicillin after meals.
+Your outstanding balance is $1250 and your reference number is APT-00042.
+Dr. Rao will see you at 11:30 AM. Your MRN 007731 is on file.
