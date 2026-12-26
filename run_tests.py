@@ -9,11 +9,12 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+TESTS_DIR = os.path.join(HERE, "tests")
 SKIP = {"test_support.py", "test_fakes.py"}          # helper modules, not tests
 
 
 def main():
-    files = sorted(f for f in glob.glob(os.path.join(HERE, "test_*.py")) if os.path.basename(f) not in SKIP)
+    files = sorted(f for f in glob.glob(os.path.join(TESTS_DIR, "test_*.py")) if os.path.basename(f) not in SKIP)
     bad = []
     for f in files:
         name = os.path.basename(f)

@@ -5,7 +5,7 @@ passes all test files with no microphone, API keys, or network). **What is NOT
 claimed:** nothing here was listened to, no live Rime / Deepgram / DeepSeek call was
 made, and the sounddevice playback loop was not exercised (it needs audio hardware).
 
-## Full-duplex: interrupt mid-work, change the request  (`python test_full_duplex.py`)
+## Full-duplex: interrupt mid-work, change the request  (`python tests/test_full_duplex.py`)
 
 Scenario: the caller says "yes" to a 2:30 booking; the write step is held for 2.0 s
 (`DEMO_TOOL_DELAY_S`, test-only, off by default); the caller barges in at +400 ms and

@@ -4,8 +4,13 @@ numpy
 torch
 requests
 openai
-deepgram-sdk
+# Pinned: agent.py imports PrerecordedOptions from the top-level `deepgram` package,
+# which moved in deepgram-sdk>=4. Do not unpin without updating that import.
+deepgram-sdk==3.2.0
 google-search-results
+# resemblyzer depends on webrtcvad, which imports pkg_resources (removed in
+# setuptools>=81). If install fails on a fresh Python 3.12+ env, first run:
+#   pip install "setuptools<81"
 resemblyzer
 langgraph==1.2.11
 langchain-core==1.6.2

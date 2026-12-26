@@ -14,7 +14,7 @@ import sqlite3
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DB_PATH = os.path.join(_HERE, "hospital.db")
-SCHEMA_PATH = os.path.join(_HERE, "schema.sql")
+SCHEMA_PATH = os.path.join(_HERE, "data", "schema.sql")
 
 
 def get_db_path():
