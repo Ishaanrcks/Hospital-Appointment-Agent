@@ -6,6 +6,8 @@ forms, no hold music.
 
 **Live demo:** https://dataforge-desk.duckdns.org/
 
+![City Hospital voice assistant web UI](docs/screenshot.png)
+
 Built for the **DataForge × Rime Hackathon Challenge**: build a voice-native
 product where removing speech would make it materially worse, and prove it
 handles one hard voice-engineering problem under realistic conditions. This
