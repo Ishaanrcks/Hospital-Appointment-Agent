@@ -115,9 +115,29 @@ open-speaker setups), `language_support.py` (Hindi routing),
 |---|---|---|
 | [Rime](https://rime.ai) | Text-to-speech (primary spoken output) | Yes |
 | [Deepgram](https://deepgram.com) | Speech-to-text | Yes |
-| [DeepSeek](https://deepseek.com) (OpenAI-compatible API) | Reasoning / tool-calling LLM | Yes |
+| [DeepSeek](https://deepseek.com) (OpenAI-compatible API) | Reasoning / tool-calling LLM — terminal mode / local dev only | Yes, for `python agent.py` |
 | [SerpAPI](https://serpapi.com) | Optional open-web search tool | No (off by default) |
 | SMTP (e.g. Gmail) | Dropped-call follow-up email | No (`MAIL_ENABLED=false` by default) |
+
+### Bring your own LLM key (live web demo)
+
+STT, TTS and hosting for the [live demo](https://dataforge-desk.duckdns.org/)
+are covered by the project; the LLM call is the one cost that scales with how
+many strangers try it, so the web front end (`static/`) asks each visitor for
+their own key instead of spending the host's `DEEPSEEK_API_KEY`:
+
+- On first load, a dialog asks for a provider — **DeepSeek, OpenAI, Gemini
+  (Google AI Studio), Grok (xAI), or OpenRouter** — and an API key for it.
+- The key is kept in that browser tab's `sessionStorage` only (gone when the
+  tab closes), sent once over the call's websocket, and used for that call's
+  LLM responses alone. It is never written to disk or logged, and it has no
+  effect on Deepgram/Rime, which stay on the host's own keys.
+- `python agent.py` (terminal mode) is unaffected — with no key supplied it
+  keeps using `DEEPSEEK_API_KEY` from `.env`, exactly as before this existed.
+- Implementation: `llm_providers.py` (the provider registry), `server.py`
+  (`/api/llm-providers` + the websocket's required first "configure" message),
+  `agent.py`/`graph.py` (`configure_llm()`/`clear_llm()`, called once per call
+  from `run_session()`), and the dialog in `static/index.html`/`static/app.js`.
 
 ## Setup
 
@@ -210,6 +230,9 @@ Browser/phone (PWA: static/) ── HTTPS/WSS :443 ──▶ Caddy (reverse prox
 
 - Missing `RIME_API_KEY` / `DEEPGRAM_API_KEY` / `DEEPSEEK_API_KEY`: the
   relevant call fails loudly (no silent fallback to a different provider).
+- Web demo, no LLM key supplied (or an invalid provider): the websocket
+  refuses to start the call and the dialog reopens, rather than silently
+  spending the host's own key.
 - Emergency keywords in the transcript short-circuit the booking flow entirely
   and route to the escalation message, regardless of what else is in progress.
 - A dropped or abnormally ended call triggers a best-effort follow-up email
@@ -229,6 +252,7 @@ intake.py, verify.py, emergency.py, pending_actions.py, subflow_context.py
 voice_controls.py, normalize.py, language_support.py, audio_gate.py, web_audio.py
 mailer.py, call_followup.py  dropped-call email
 hospital_config.py           hours / "what's bookable" single source of truth
+llm_providers.py              bring-your-own LLM key provider registry (web demo)
 static/                      browser front end
 data/                        schema.sql + seed data
 tests/                       python run_tests.py runs all of these

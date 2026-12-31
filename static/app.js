@@ -12,15 +12,143 @@
   const TARGET_RATE = 16000;  // what the agent's VAD/STT expects
 
   const callBtn = document.getElementById("callBtn");
+  const callHint = document.getElementById("callHint");
   const muteBtn = document.getElementById("muteBtn");
   const speakerBtn = document.getElementById("speakerBtn");
   const statusText = document.getElementById("statusText");
   const statusDot = document.getElementById("statusDot");
 
   let ws = null;
+  let wsConfigured = false; // true only once the configure message has been sent
   let inCall = false;
   let muted = false;
   let speakerOn = true;
+
+  // ---- "bring your own API key" ------------------------------------------
+  // Kept in sessionStorage only: gone when the tab closes, never sent
+  // anywhere but straight into this one call's websocket handshake.
+  const KEY_STORAGE = "cityhospital_llm_key";
+  let providerCatalog = {}; // from /api/llm-providers: { provider: {label, default_model, key_help_url, needs_model_field} }
+
+  const openKeyModalBtn = document.getElementById("openKeyModalBtn");
+  const closeKeyModalBtn = document.getElementById("closeKeyModalBtn");
+  const saveKeyBtn = document.getElementById("saveKeyBtn");
+  const keyModalOverlay = document.getElementById("keyModalOverlay");
+  const keyModalError = document.getElementById("keyModalError");
+  const providerSelect = document.getElementById("providerSelect");
+  const apiKeyInput = document.getElementById("apiKeyInput");
+  const toggleKeyVisibility = document.getElementById("toggleKeyVisibility");
+  const modelField = document.getElementById("modelField");
+  const modelInput = document.getElementById("modelInput");
+  const keyHelpLink = document.getElementById("keyHelpLink");
+  const keyLinkText = document.getElementById("keyLinkText");
+
+  function getStoredKeyConfig() {
+    try {
+      const raw = sessionStorage.getItem(KEY_STORAGE);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+
+  function setStoredKeyConfig(cfg) {
+    try { sessionStorage.setItem(KEY_STORAGE, JSON.stringify(cfg)); } catch (e) {}
+  }
+
+  function refreshCallAvailability() {
+    const cfg = getStoredKeyConfig();
+    const ready = !!(cfg && cfg.provider && cfg.api_key);
+    callBtn.disabled = !ready || inCall;
+    if (ready) {
+      const label = (providerCatalog[cfg.provider] || {}).label || cfg.provider;
+      keyLinkText.textContent = label + " key set";
+      callHint.textContent = "";
+    } else {
+      keyLinkText.textContent = "Add your API key";
+      callHint.textContent = inCall ? "" : "Add your API key above to start a call.";
+    }
+    return ready;
+  }
+
+  function onProviderChange() {
+    const p = providerSelect.value;
+    const meta = providerCatalog[p];
+    if (!meta) return;
+    modelField.hidden = !meta.needs_model_field;
+    modelInput.placeholder = meta.default_model || "";
+    keyHelpLink.href = meta.key_help_url || "#";
+    keyHelpLink.textContent = "Get a key from " + meta.label + " ↗";
+  }
+
+  function populateProviderSelect(cfg) {
+    providerSelect.innerHTML = "";
+    Object.keys(providerCatalog).forEach((key) => {
+      const opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = providerCatalog[key].label;
+      providerSelect.appendChild(opt);
+    });
+    if (cfg && cfg.provider && providerCatalog[cfg.provider]) providerSelect.value = cfg.provider;
+    onProviderChange();
+  }
+
+  async function loadProviderCatalog() {
+    try {
+      const resp = await fetch("/api/llm-providers");
+      providerCatalog = await resp.json();
+    } catch (e) {
+      // Falls back to whatever's already in the <select> (none, if the
+      // fetch failed) — the Save button still validates before storing.
+      providerCatalog = {};
+    }
+    const cfg = getStoredKeyConfig();
+    populateProviderSelect(cfg);
+    if (cfg) {
+      apiKeyInput.value = cfg.api_key || "";
+      modelInput.value = cfg.model || "";
+    }
+    refreshCallAvailability();
+  }
+
+  function openKeyModal() {
+    const cfg = getStoredKeyConfig();
+    populateProviderSelect(cfg);
+    apiKeyInput.value = (cfg && cfg.api_key) || "";
+    modelInput.value = (cfg && cfg.model) || "";
+    keyModalError.textContent = "";
+    keyModalOverlay.hidden = false;
+  }
+
+  function closeKeyModal() {
+    keyModalOverlay.hidden = true;
+  }
+
+  function saveKey() {
+    const provider = providerSelect.value;
+    const api_key = apiKeyInput.value.trim();
+    const model = modelInput.value.trim();
+    if (!provider || !providerCatalog[provider]) {
+      keyModalError.textContent = "Choose a provider.";
+      return;
+    }
+    if (!api_key) {
+      keyModalError.textContent = "Enter an API key.";
+      return;
+    }
+    setStoredKeyConfig({ provider, api_key, model });
+    keyModalError.textContent = "";
+    closeKeyModal();
+    refreshCallAvailability();
+  }
+
+  openKeyModalBtn.addEventListener("click", openKeyModal);
+  closeKeyModalBtn.addEventListener("click", closeKeyModal);
+  saveKeyBtn.addEventListener("click", saveKey);
+  providerSelect.addEventListener("change", onProviderChange);
+  toggleKeyVisibility.addEventListener("click", () => {
+    const show = apiKeyInput.type === "password";
+    apiKeyInput.type = show ? "text" : "password";
+    toggleKeyVisibility.textContent = show ? "Hide" : "Show";
+  });
 
   let micStream = null;
   let micCtx = null;      // capture AudioContext (hardware rate)
@@ -50,6 +178,7 @@
       muteBtn.setAttribute("aria-pressed", "false"); muteBtn.textContent = "🎙️ Mic on";
       speakerBtn.setAttribute("aria-pressed", "true"); speakerBtn.textContent = "🔊 Speaker on";
     }
+    refreshCallAvailability(); // re-enables the Call button once inCall clears
   }
 
   // ---- mic downsampling (linear) -----------------------------------------
@@ -87,7 +216,9 @@
   }
 
   function handleMicFrame(float32) {
-    if (!inCall || muted || !ws || ws.readyState !== WebSocket.OPEN) return;
+    // wsConfigured gates this on top of the OPEN check so the first bytes on
+    // the socket are always the configure message, never a stray mic frame.
+    if (!inCall || muted || !ws || ws.readyState !== WebSocket.OPEN || !wsConfigured) return;
     const ds = resampleTo16k(float32, micCtx.sampleRate);
     if (ds.length) ws.send(floatToPcm16(ds));
   }
@@ -127,14 +258,29 @@
   // ---- websocket ---------------------------------------------------------
   function openSocket() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
+    wsConfigured = false;
     ws = new WebSocket(`${proto}://${location.host}/ws/call`);
     ws.binaryType = "arraybuffer";
+    ws.onopen = () => {
+      // Always the first message on the socket — server.py refuses to start
+      // the call without it. Comes straight from the key the person typed
+      // into the dialog; never persisted server-side.
+      const cfg = getStoredKeyConfig() || {};
+      ws.send(JSON.stringify({
+        type: "configure",
+        provider: cfg.provider || "",
+        api_key: cfg.api_key || "",
+        model: cfg.model || "",
+      }));
+      wsConfigured = true;
+    };
     ws.onmessage = (ev) => {
       if (ev.data instanceof ArrayBuffer) { enqueueAgentAudio(ev.data); return; }
       let msg;
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
       if (msg.type === "status") {
         if (msg.state === "busy") { setStatus("", msg.message || "Line busy — try again shortly."); endCall(true); }
+        else if (msg.state === "error") { setStatus("", msg.message || "Couldn't start the call."); endCall(true); openKeyModal(); }
         else setStatus(msg.state);
       } else if (msg.type === "stop_audio") {
         flushPlayback();
@@ -180,6 +326,7 @@
 
   // ---- call lifecycle ----------------------------------------------------
   async function startCall() {
+    if (!refreshCallAvailability()) { openKeyModal(); return; }
     try {
       // Unlock/resume audio INSIDE the user gesture (mobile autoplay policy).
       playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: AGENT_RATE });
@@ -240,4 +387,11 @@
   });
 
   window.addEventListener("pagehide", () => { if (inCall) endCall(false); });
+
+  // ---- init ---------------------------------------------------------------
+  // Every fresh visit (sessionStorage is empty) opens the key dialog
+  // automatically; closing the tab clears the stored key.
+  loadProviderCatalog().then(() => {
+    if (!getStoredKeyConfig()) openKeyModal();
+  });
 })();

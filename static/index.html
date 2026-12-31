@@ -55,6 +55,56 @@
     .toggle[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
     .toggle:disabled { opacity: 0.45; cursor: not-allowed; }
     footer { color: var(--muted); font-size: 0.78rem; text-align: center; max-width: 320px; }
+
+    .key-link {
+      border: 1px solid var(--border); background: transparent; color: var(--muted);
+      border-radius: 999px; padding: 7px 14px; font-size: 0.82rem; cursor: pointer;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .hint { color: var(--muted); font-size: 0.82rem; min-height: 1.2em; }
+
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(10, 14, 18, 0.55);
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px; z-index: 10;
+    }
+    .modal-overlay[hidden] { display: none; }
+    .modal {
+      background: var(--card); color: var(--fg); border-radius: 16px;
+      max-width: 420px; width: 100%; padding: 22px 22px 18px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+      max-height: 88vh; overflow-y: auto;
+    }
+    .modal h2 { margin: 0 0 6px; font-size: 1.15rem; }
+    .modal p.lead { margin: 0 0 16px; color: var(--muted); font-size: 0.88rem; line-height: 1.4; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 5px; }
+    .field select, .field input[type="text"], .field input[type="password"] {
+      width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--fg); font-size: 0.95rem;
+    }
+    .key-row { display: flex; gap: 8px; }
+    .key-row input { flex: 1; }
+    .key-row button {
+      border: 1px solid var(--border); background: var(--toggle-off); color: var(--fg);
+      border-radius: 10px; padding: 0 12px; cursor: pointer; font-size: 0.85rem;
+    }
+    .field a { color: var(--accent); font-size: 0.82rem; text-decoration: none; }
+    .field a:hover { text-decoration: underline; }
+    .privacy-note {
+      font-size: 0.78rem; color: var(--muted); background: var(--bg);
+      border-radius: 10px; padding: 10px 12px; margin-bottom: 16px; line-height: 1.4;
+    }
+    .modal-error { color: var(--danger); font-size: 0.85rem; margin: -6px 0 14px; min-height: 1.1em; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+    .btn-primary {
+      background: var(--accent); color: var(--accent-fg); border: none;
+      border-radius: 10px; padding: 10px 18px; font-size: 0.95rem; font-weight: 600; cursor: pointer;
+    }
+    .btn-secondary {
+      background: transparent; color: var(--muted); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 16px; font-size: 0.9rem; cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -63,12 +113,15 @@
     <p>Voice assistant</p>
   </header>
 
+  <button class="key-link" id="openKeyModalBtn">🔑 <span id="keyLinkText">Add your API key</span></button>
+
   <div class="status" id="status">
     <span class="dot" id="statusDot"></span>
     <span id="statusText">Tap call to begin</span>
   </div>
 
-  <button class="call-btn" id="callBtn">Call</button>
+  <button class="call-btn" id="callBtn" disabled>Call</button>
+  <div class="hint" id="callHint">Add your API key above to start a call.</div>
 
   <div class="toggles">
     <button class="toggle" id="muteBtn" aria-pressed="false" disabled>🎙️ Mic on</button>
@@ -79,6 +132,53 @@
     Microphone needs a secure context. On this computer <code>http://localhost</code> is fine;
     from a phone use HTTPS (see the server README).
   </footer>
+
+  <!-- "Bring your own API key" dialog. This demo's speech-to-text/text-to-speech
+       and hosting are on us; the conversational LLM call is the one cost that
+       scales with visitors, so we ask for your own key for that part only. -->
+  <div class="modal-overlay" id="keyModalOverlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="keyModalTitle">
+      <h2 id="keyModalTitle">Bring your own API key</h2>
+      <p class="lead">
+        This demo's speech recognition and voice output are already paid for —
+        but the conversational AI (the LLM) isn't. Add your own API key from
+        one of the providers below and it's used only to generate this call's
+        AI responses.
+      </p>
+
+      <div class="field">
+        <label for="providerSelect">LLM provider</label>
+        <select id="providerSelect"></select>
+      </div>
+
+      <div class="field">
+        <label for="apiKeyInput">API key</label>
+        <div class="key-row">
+          <input id="apiKeyInput" type="password" autocomplete="off" placeholder="sk-…" />
+          <button type="button" id="toggleKeyVisibility">Show</button>
+        </div>
+        <a id="keyHelpLink" href="#" target="_blank" rel="noopener">Get a key ↗</a>
+      </div>
+
+      <div class="field" id="modelField" hidden>
+        <label for="modelInput">Model (optional)</label>
+        <input id="modelInput" type="text" placeholder="e.g. deepseek/deepseek-chat-v3.1:free" />
+      </div>
+
+      <p class="privacy-note">
+        Your key is kept in this browser tab only (cleared when you close it) and
+        sent straight to the LLM provider for this call's responses — it is never
+        written to our server's disk or logs, and nothing else on the site uses it.
+      </p>
+
+      <div class="modal-error" id="keyModalError"></div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="closeKeyModalBtn">Close</button>
+        <button type="button" class="btn-primary" id="saveKeyBtn">Save key</button>
+      </div>
+    </div>
+  </div>
 
   <script src="/static/app.js"></script>
 </body>

@@ -27,6 +27,7 @@ from serpapi import GoogleSearch
 import mock_db as mock_db_module
 import db
 import graph
+import llm_providers
 from langchain_core.messages import HumanMessage
 from normalize import normalize_for_speech
 from verify import (needs_verification, start_verification,
@@ -387,13 +388,46 @@ def suppress_portaudio_errors():
 
 # ── API clients ───────────────────────────
 dg_client = DeepgramClient(os.environ.get("DEEPGRAM_API_KEY"))
+
+# `deepseek_client` + `_session_llm_model` back the three direct LLM calls
+# below (the echo/noise classifier, the call summary, and the memory
+# profile). They default to the host's own DeepSeek key, exactly as before;
+# configure_llm() (called from run_session when the web front end passes a
+# visitor-supplied key) repoints them at that visitor's own provider for the
+# duration of that one call, and clear_llm() puts them back. Terminal mode
+# never calls either, so nothing changes there.
 deepseek_client = OpenAI(
     api_key  = os.environ.get("DEEPSEEK_API_KEY"),
     base_url = "https://api.deepseek.com"
 )
+_session_llm_model = "deepseek-chat"
 RIME_API_KEY = os.environ.get("RIME_API_KEY")
 RIME_URL     = "https://users.rime.ai/v1/rime-tts"
 SERPAPI_KEY  = os.environ.get("SERPAPI_KEY")
+
+
+def configure_llm(provider, api_key, model=None):
+    """Point this process's direct LLM calls at a visitor-supplied provider
+    key for the current call only. Never written to disk or logged."""
+    global deepseek_client, _session_llm_model
+    base_url, resolved_model = llm_providers.resolve(provider, model)
+    deepseek_client = OpenAI(api_key=api_key, base_url=base_url)
+    _session_llm_model = resolved_model
+
+
+def clear_llm():
+    """Drop any visitor-supplied key and go back to the host's own
+    DEEPSEEK_API_KEY (terminal mode / no key supplied for this call)."""
+    global deepseek_client, _session_llm_model
+    deepseek_client = OpenAI(
+        api_key  = os.environ.get("DEEPSEEK_API_KEY"),
+        base_url = "https://api.deepseek.com"
+    )
+    _session_llm_model = "deepseek-chat"
+
+
+def current_llm_model():
+    return _session_llm_model
 
 # ── Interrupt state ───────────────────────
 generation_token = 0
@@ -1004,7 +1038,7 @@ def is_real_speech(transcript, my_token):
         return True
     try:
         resp = deepseek_client.chat.completions.create(
-            model    = "deepseek-chat",
+            model    = current_llm_model(),
             messages = [
                 {"role": "system", "content": (
                     "You filter short speech-to-text transcripts for a "
@@ -1227,7 +1261,7 @@ def _end_the_call(end_reason="caller_ended", line=None,
 def _llm_summary(transcript):
     """Ask DeepSeek for a 2-3 sentence call summary."""
     resp = deepseek_client.chat.completions.create(
-        model="deepseek-chat",
+        model=current_llm_model(),
         messages=[
             {"role": "system", "content": "Summarize this hospital voice call in 2-3 plain sentences."},
             {"role": "user", "content": transcript},
@@ -1240,7 +1274,7 @@ def _llm_summary(transcript):
 def _llm_profile(transcript, summary, current_profile):
     """Ask DeepSeek for a rewritten <=150-word rolling profile (overwrite, not append)."""
     resp = deepseek_client.chat.completions.create(
-        model="deepseek-chat",
+        model=current_llm_model(),
         messages=[
             {"role": "system", "content": (
                 "Write a <=150-word rolling profile of this patient, overwriting the "
@@ -1333,7 +1367,7 @@ def _generate_wrapup_warning(seconds_left):
             return None
         transcript = "\n".join(lines[-10:])
         resp = deepseek_client.chat.completions.create(
-            model="deepseek-chat",
+            model=current_llm_model(),
             messages=[
                 {"role": "system", "content": (
                     "You are a hospital phone agent about to run out of call "
@@ -1951,10 +1985,30 @@ def current_status():
 #                 — no local streams; mic frames arrive via feed_audio() and
 #                 agent audio leaves via the output hook.
 # Only WHERE audio enters/leaves changes; everything downstream is identical.
-def run_session(use_local_audio=True, on_agent_audio=None):
+def run_session(use_local_audio=True, on_agent_audio=None,
+                 llm_provider=None, llm_api_key=None, llm_model=None):
+    """llm_provider/llm_api_key/llm_model: a visitor-supplied LLM key for this
+    call only (web mode, "bring your own API key"). Left as None (the
+    terminal-mode default), the call keeps using the host's own
+    DEEPSEEK_API_KEY from .env, exactly as before this feature existed."""
     global call_id, gate_margin_db, last_user_ts, last_agent_ts
     # Install (or clear) the audio-output sink for this session.
     set_output_hook(on_agent_audio)
+    # Point this call's LLM traffic at the visitor's own key/provider, or
+    # back at the host's DeepSeek key if none was supplied. An unknown
+    # provider name (shouldn't happen — server.py validates it first) falls
+    # back to the host's key rather than crashing the session thread.
+    if llm_api_key:
+        try:
+            configure_llm(llm_provider, llm_api_key, llm_model)
+            graph.configure_llm(llm_provider, llm_api_key, llm_model)
+        except KeyError:
+            print(f"  [LLM] unknown provider {llm_provider!r} — using host default")
+            clear_llm()
+            graph.clear_llm()
+    else:
+        clear_llm()
+        graph.clear_llm()
     # Fresh session: make sure the shutdown flag from any prior run is cleared.
     shutdown_event.clear()
     # vad_reader isn't started yet — it and calibrate_noise_floor() both

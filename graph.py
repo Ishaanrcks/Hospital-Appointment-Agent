@@ -35,6 +35,7 @@ from langgraph.types import Command
 import db
 import emergency
 import hospital_config
+import llm_providers
 import mailer
 import pending_actions
 
@@ -75,6 +76,42 @@ def set_token_getter(fn):
     """Register a callable returning the live interrupt token (or None to clear)."""
     global _token_getter
     _token_getter = fn
+
+
+# ── Per-call "bring your own API key" override ──────────────────────────────
+# The web demo asks each visitor for their own LLM API key (server.py reads it
+# off the websocket and calls configure_llm() before agent.run_session()
+# compiles the graph for that call). Terminal mode never calls configure_llm,
+# so _session_llm stays empty and _active_llm_target() falls back to
+# DEEPSEEK_API_KEY from .env, unchanged from before.
+_session_llm = {"provider": None, "api_key": None, "model": None}
+
+
+def configure_llm(provider, api_key, model=None):
+    """Point every LLM call this process makes at a visitor-supplied provider
+    key for the current call. Never persisted — lives in memory only for the
+    lifetime of the call that set it."""
+    global _session_llm
+    _session_llm = {"provider": provider, "api_key": api_key, "model": model}
+
+
+def clear_llm():
+    """Drop any visitor-supplied key and fall back to the host's own
+    DEEPSEEK_API_KEY (terminal mode / no key supplied)."""
+    configure_llm(None, None)
+
+
+def _active_llm_target():
+    """(base_url, api_key, model) for the LLM calls this process should make
+    right now: the visitor's own key/provider if one was configured for this
+    call, else the host's DeepSeek key from the environment."""
+    if _session_llm.get("api_key"):
+        base_url, model = llm_providers.resolve(
+            _session_llm["provider"], _session_llm.get("model"))
+        return base_url, _session_llm["api_key"], model
+    return ("https://api.deepseek.com",
+            os.environ.get("DEEPSEEK_API_KEY") or "sk-not-configured",
+            "deepseek-chat")
 
 
 def _env_true(name, default="false"):
@@ -884,13 +921,15 @@ _GRAPH = None
 
 
 def _build_llm():
+    base_url, api_key, model = _active_llm_target()
+    # A placeholder key (the env-fallback branch of _active_llm_target) keeps
+    # ChatOpenAI from raising at construction when no key is configured at
+    # all; the first real call then fails, which run_agent surfaces as a
+    # non-fatal error instead of a startup crash.
     return ChatOpenAI(
-        model="deepseek-chat",
-        base_url="https://api.deepseek.com",
-        # A placeholder key keeps ChatOpenAI from raising at construction when
-        # DEEPSEEK_API_KEY isn't set; the first real call then fails, which
-        # run_agent surfaces as a non-fatal error instead of a startup crash.
-        api_key=os.environ.get("DEEPSEEK_API_KEY") or "sk-not-configured",
+        model=model,
+        base_url=base_url,
+        api_key=api_key,
         streaming=True,
         temperature=0.7,
         max_tokens=150,
@@ -898,11 +937,12 @@ def _build_llm():
 
 
 def _build_scope_llm():
-    """One cheap, deterministic, non-streaming DeepSeek call that returns a label."""
+    """One cheap, deterministic, non-streaming call that returns a label."""
+    base_url, api_key, model = _active_llm_target()
     return ChatOpenAI(
-        model="deepseek-chat",
-        base_url="https://api.deepseek.com",
-        api_key=os.environ.get("DEEPSEEK_API_KEY") or "sk-not-configured",
+        model=model,
+        base_url=base_url,
+        api_key=api_key,
         streaming=False,
         # the classifier's label must never be treated as spoken text by the
         # astream_events loop in stream_agent_response

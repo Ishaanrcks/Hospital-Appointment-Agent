@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 import agent  # heavy import (loads Silero VAD + speaker model) — happens once at startup
+import llm_providers
 from web_audio import float32_to_pcm16, incoming_mic_frame
 
 app = FastAPI()
@@ -34,6 +35,13 @@ def index():
 @app.get("/manifest.json")
 def manifest():
     return FileResponse("static/manifest.json")
+
+
+@app.get("/api/llm-providers")
+def llm_providers_list():
+    """Provider metadata for the browser's "bring your own API key" dialog —
+    labels, default model, where to get a key. No secrets in here."""
+    return llm_providers.public_list()
 
 
 # ── One call at a time ────────────────────
@@ -56,6 +64,38 @@ async def ws_call(ws: WebSocket):
             await ws.close()
             return
         _in_call = True
+
+    # ── Bring-your-own LLM key ────────────────────────────────────────────
+    # This demo's STT/TTS/hosting costs are covered here, but the LLM calls
+    # are not — those are the one cost that scales with strangers trying the
+    # live demo. So the FIRST message on this socket must be the browser's
+    # dialog config (see static/app.js), naming a provider + the visitor's
+    # own key for it; everything else about the call is unaffected. No key
+    # is ever written to disk or logged.
+    llm_provider = None
+    llm_api_key = None
+    llm_model = None
+    try:
+        first = await asyncio.wait_for(ws.receive(), timeout=10)
+        first_text = first.get("text")
+        cfg = json.loads(first_text) if first_text else {}
+    except Exception:
+        cfg = {}
+    if isinstance(cfg, dict) and cfg.get("type") == "configure":
+        llm_provider = (cfg.get("provider") or "").strip().lower()
+        llm_api_key = (cfg.get("api_key") or "").strip()
+        llm_model = (cfg.get("model") or "").strip() or None
+
+    if not llm_api_key or llm_provider not in llm_providers.PROVIDERS:
+        await ws.send_json({
+            "type": "status", "state": "error",
+            "message": ("Add your own API key (DeepSeek, OpenAI, Gemini, Grok, "
+                        "or OpenRouter) before calling — tap the key icon."),
+        })
+        await ws.close()
+        with _call_lock:
+            _in_call = False
+        return
 
     loop = asyncio.get_running_loop()
     conn = {"muted": False}          # per-connection mute flag (read by the mic loop)
@@ -99,7 +139,9 @@ async def ws_call(ws: WebSocket):
 
     # ---- run the real agent session (blocking) in its own thread -----------
     def run():
-        agent.run_session(use_local_audio=False, on_agent_audio=on_agent_audio)
+        agent.run_session(use_local_audio=False, on_agent_audio=on_agent_audio,
+                           llm_provider=llm_provider, llm_api_key=llm_api_key,
+                           llm_model=llm_model)
 
     session_thread = threading.Thread(target=run, daemon=True, name="agent-session")
     status_thread = threading.Thread(target=status_loop, daemon=True, name="status-poll")
