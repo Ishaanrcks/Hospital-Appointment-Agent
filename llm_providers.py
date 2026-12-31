@@ -40,7 +40,11 @@ PROVIDERS = {
     "groq": {
         "label": "Groq",
         "base_url": "https://api.groq.com/openai/v1",
-        "default_model": os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile"),
+        # openai/gpt-oss-120b: Groq's current lineup lists it (and the 20b
+        # variant) under "Function Calling / Tool Use", which this agent
+        # needs — it binds the booking/verify/intake tools to the LLM.
+        # GROQ_MODEL=openai/gpt-oss-20b trades a little quality for speed.
+        "default_model": os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b"),
         "key_help_url": "https://console.groq.com/keys",
         "needs_model_field": False,
     },
