@@ -37,11 +37,11 @@ PROVIDERS = {
         "key_help_url": "https://aistudio.google.com/apikey",
         "needs_model_field": False,
     },
-    "grok": {
-        "label": "Grok (xAI)",
-        "base_url": "https://api.x.ai/v1",
-        "default_model": os.environ.get("GROK_MODEL", "grok-3-mini"),
-        "key_help_url": "https://console.x.ai",
+    "groq": {
+        "label": "Groq",
+        "base_url": "https://api.groq.com/openai/v1",
+        "default_model": os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile"),
+        "key_help_url": "https://console.groq.com/keys",
         "needs_model_field": False,
     },
     "openrouter": {

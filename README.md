@@ -127,7 +127,7 @@ many strangers try it, so the web front end (`static/`) asks each visitor for
 their own key instead of spending the host's `DEEPSEEK_API_KEY`:
 
 - On first load, a dialog asks for a provider — **DeepSeek, OpenAI, Gemini
-  (Google AI Studio), Grok (xAI), or OpenRouter** — and an API key for it.
+  (Google AI Studio), Groq, or OpenRouter** — and an API key for it.
 - The key is kept in that browser tab's `sessionStorage` only (gone when the
   tab closes), sent once over the call's websocket, and used for that call's
   LLM responses alone. It is never written to disk or logged, and it has no

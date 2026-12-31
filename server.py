@@ -89,7 +89,7 @@ async def ws_call(ws: WebSocket):
     if not llm_api_key or llm_provider not in llm_providers.PROVIDERS:
         await ws.send_json({
             "type": "status", "state": "error",
-            "message": ("Add your own API key (DeepSeek, OpenAI, Gemini, Grok, "
+            "message": ("Add your own API key (DeepSeek, OpenAI, Gemini, Groq, "
                         "or OpenRouter) before calling — tap the key icon."),
         })
         await ws.close()
